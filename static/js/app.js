@@ -361,6 +361,12 @@ function renderResult(r) {
   setSeal(frag, r);
   frag.querySelector(".verdict-word").textContent = VERDICT_WORDS[v.status] || capital(v.headline.toLowerCase());
   frag.querySelector(".verdict-reason").textContent = v.reason;
+
+  // Show analysis date below the verdict reason
+  if (r.analysis_date) {
+    const dateEl = el("p", { class: "verdict-date", text: `Analysed on ${r.analysis_date}` });
+    frag.querySelector(".verdict-reason").after(dateEl);
+  }
   const rating = frag.querySelector(".verdict-rating");
   if (rev && rev.score != null) rating.append(stars(rev.stars), `Rated ${rev.rating}, ${rev.score} out of 100`);
   else if (rev) rating.textContent = "Exempt from the HFSS limits, so no health score.";

@@ -16,7 +16,7 @@ Verdict meanings
     MISMATCH  image does not match the selected category or the named product
 """
 import time
-from datetime import date
+from datetime import date, datetime
 
 from PIL import Image
 
@@ -63,6 +63,8 @@ class Report:
         self.data["verdict"] = {"status": status, "headline": HEADLINES[status],
                                 "reason": reason, "details": details or []}
         self.data["elapsed_ms"] = round(1000 * (time.perf_counter() - self.started))
+        self.data["analysis_date"] = datetime.now().strftime("%d %B %Y, %I:%M %p")
+        self.data["analysis_date_iso"] = datetime.now().isoformat()
         return self.data
 
 
