@@ -86,6 +86,16 @@
         <div id="previews" class="previews"></div>
       </div>
 
+      <div class="block packaged-only">
+        <h2 class="block-title">Expiry or best-before date <span style="color: var(--unsafe);">*</span></h2>
+        <div class="fields" style="margin-top: 0;">
+          <label>
+            <input id="expiry_date" type="date" name="expiry_date">
+            <small>Mandatory for packaged food so we can verify it is not expired.</small>
+          </label>
+        </div>
+      </div>
+
       <details class="block extras">
         <summary>Add details <span>optional</span></summary>
         <div class="fields">
@@ -95,10 +105,6 @@
           </label>
           <label class="packaged-only">Barcode
             <input type="text" name="barcode" inputmode="numeric" placeholder="8901234567890">
-          </label>
-          <label class="packaged-only">Expiry or best-before date
-            <input type="date" name="expiry_date">
-            <small>Only if you want the date checked too.</small>
           </label>
         </div>
       </details>
