@@ -126,6 +126,7 @@ def _overlay_heatmap(image: Image.Image, cam: np.ndarray) -> str:
     colour = cv2.applyColorMap(np.uint8(255 * cam_resized), cv2.COLORMAP_JET)
     colour = cv2.cvtColor(colour, cv2.COLOR_BGR2RGB)
     blended = np.uint8(0.55 * rgb + 0.45 * colour)
+    blended = stamp_date(blended)
     return to_png_base64(blended)
 
 
@@ -162,3 +163,21 @@ def to_png_base64(rgb: np.ndarray) -> str:
     buf = io.BytesIO()
     Image.fromarray(rgb).save(buf, format="PNG", optimize=True)
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def stamp_date(rgb: np.ndarray) -> np.ndarray:
+    """Burn the current date and time into the bottom-right corner of an RGB image."""
+    from datetime import datetime
+    text = datetime.now().strftime("%d %b %Y  %I:%M %p")
+    h, w = rgb.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = max(0.4, w / 1200)
+    thickness = max(1, int(scale * 1.5))
+    (tw, th), _ = cv2.getTextSize(text, font, scale, thickness)
+    x, y = w - tw - 10, h - 10
+    # Draw a semi-transparent dark background strip
+    overlay = rgb.copy()
+    cv2.rectangle(overlay, (x - 6, y - th - 6), (w, h), (0, 0, 0), -1)
+    rgb = cv2.addWeighted(overlay, 0.5, rgb, 0.5, 0)
+    cv2.putText(rgb, text, (x, y), font, scale, (255, 255, 255), thickness, cv2.LINE_AA)
+    return rgb

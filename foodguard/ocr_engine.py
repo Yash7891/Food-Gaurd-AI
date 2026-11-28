@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 from .models import get_ocr_reader
-from .vision import to_png_base64
+from .vision import stamp_date, to_png_base64
 
 MIN_LONG_SIDE = 1400
 MAX_LONG_SIDE = 2400
@@ -134,4 +134,5 @@ def annotate(color_bgr: np.ndarray, boxes: list[OcrBox], highlight: set[int] = f
     scale = 1000 / max(canvas.shape[:2])
     if scale < 1:
         canvas = cv2.resize(canvas, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    return to_png_base64(cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB))
+    rgb = stamp_date(cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB))
+    return to_png_base64(rgb)
