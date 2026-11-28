@@ -86,10 +86,8 @@ function onCategoryChange() {
   const raw = isRaw();
   hint.textContent = raw
     ? "One clear photo of the item, filling the frame."
-    : "Up to 3 photos: the nutrition table first, then the front of the pack.";
+    : "Up to 3 photos: the nutrition table, front of the pack, and expiry date.";
   form.querySelectorAll(".packaged-only").forEach((n) => { n.hidden = raw; });
-  const expiryInput = form.querySelector("input[name=expiry_date]");
-  if (expiryInput) expiryInput.required = !raw;
   const produceBox = document.getElementById("produce-box");
   if (produceBox) produceBox.hidden = !raw;
   if (files.length > maxFiles()) { files = files.slice(0, maxFiles()); renderPreviews(); }
@@ -170,10 +168,6 @@ form.addEventListener("submit", async (ev) => {
   ev.preventDefault();
   formError.textContent = "";
   if (!files.length) { formError.textContent = "Add a photo first."; return; }
-  if (!isRaw() && !(form.querySelector("input[name=expiry_date]")?.value || "").trim()) {
-    formError.textContent = "Please enter the expiry or best-before date.";
-    return;
-  }
 
   const data = new FormData(form);
   data.delete("images");

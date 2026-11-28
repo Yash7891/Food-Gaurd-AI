@@ -127,3 +127,14 @@ def test_column_ratio_proves_first_column_is_per100():
     v = values(lines)
     assert v["saturated_fat_g"] == 8.2
     assert v["total_sugar_g"] == 1.8
+
+
+def test_parse_expiry_date_formats():
+    from datetime import date
+    from foodguard.label_parser import parse_expiry_date
+
+    assert parse_expiry_date(["MFD 01/01/2026", "EXP 15/08/2027"]) == date(2027, 8, 15)
+    assert parse_expiry_date(["Best Before: 10-Nov-26"]) == date(2026, 11, 10)
+    assert parse_expiry_date(["Use By AUG 2027"]) == date(2027, 8, 31)
+    assert parse_expiry_date(["PKD 15/02/2026", "Best before 6 months from packaging"]) == date(2026, 8, 15)
+    assert parse_expiry_date(["Energy 450 kcal", "Sodium 120 mg"]) is None

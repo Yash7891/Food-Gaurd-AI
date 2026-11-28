@@ -77,8 +77,6 @@ def analyze():
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     expiry_raw = (request.form.get("expiry_date") or "").strip()
-    if category != "raw_produce" and not expiry_raw:
-        return jsonify(error="Please enter the expiry or best-before date."), 400
     try:
         expiry_date = date.fromisoformat(expiry_raw) if expiry_raw else None
     except ValueError:

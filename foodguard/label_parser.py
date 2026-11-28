@@ -14,8 +14,10 @@ Nutrients
   per-serve-only label is normalised with the declared serving size.
 * Units are normalised to grams (mg -> g); salt is converted to sodium (/2.5).
 """
+import calendar
 import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
 
 from rapidfuzz import fuzz
 
@@ -314,3 +316,109 @@ def parse_ingredients(lines: list[str]) -> list[str]:
             current += ch
     items.append(current)
     return [re.sub(r"\s+", " ", i).strip(" .") for i in items if i.strip(" .")]
+
+
+# -------------------------------------------------------------- expiry date --
+
+_MONTHS = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
+    "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+_EXP_CUE_RE = re.compile(
+    r"\b(?:exp(?:iry)?(?:\s*date)?|use\s*by|best\s*before|b\.?\s*b\.?|valid\s*(?:upto|until|till))\b",
+    re.I,
+)
+_MFD_CUE_RE = re.compile(r"\b(?:mfd|mfg|packed|pkd|manufacturing)\b", re.I)
+
+
+def _make_date(year: int, month: int, day: int | None = None) -> date | None:
+    if year < 100:
+        year += 2000
+    if not (2000 <= year <= 2099 and 1 <= month <= 12):
+        return None
+    if day is None:
+        day = calendar.monthrange(year, month)[1]
+    try:
+        return date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _extract_dates(text: str) -> list[tuple[int, date]]:
+    """Return (start_pos, date) pairs found in text, ordered by position."""
+    # Fix common OCR digit confusion inside numeric date tokens (e.g. O -> 0)
+    cleaned = re.sub(r"(?<=\d)[Oo](?=[\d/\-.])|(?<=[\d/\-.])[Oo](?=\d)", "0", text)
+    matches: list[tuple[int, int, date]] = []
+
+    def add(start: int, end: int, d: date | None):
+        if d is not None and not any(s <= start < e or start <= s < end for s, e, _ in matches):
+            matches.append((start, end, d))
+
+    # 1. YYYY-MM-DD / YYYY/MM/DD
+    for m in re.finditer(r"\b(20\d{2})\s*[-/]\s*(\d{1,2})\s*[-/]\s*(\d{1,2})\b", cleaned):
+        add(m.start(), m.end(), _make_date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+
+    # 2. DD/MM/YYYY or DD-MM-YY or DD.MM.YYYY
+    for m in re.finditer(r"\b(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2,4})\b", cleaned):
+        add(m.start(), m.end(), _make_date(int(m.group(3)), int(m.group(2)), int(m.group(1))))
+
+    # 3. DD MMM YYYY / DD-MMM-YY
+    mon_pat = "|".join(_MONTHS)
+    for m in re.finditer(rf"\b(\d{{1,2}})\s*[-/,.\s]\s*({mon_pat})\s*[-/,.\s]\s*(\d{{2,4}})\b", cleaned, re.I):
+        add(m.start(), m.end(), _make_date(int(m.group(3)), _MONTHS[m.group(2).lower()], int(m.group(1))))
+
+    # 4. MMM YYYY / MMM-YY
+    for m in re.finditer(rf"\b({mon_pat})\s*[-/,.\s]\s*(\d{{2,4}})\b", cleaned, re.I):
+        add(m.start(), m.end(), _make_date(int(m.group(2)), _MONTHS[m.group(1).lower()]))
+
+    # 5. MM/YYYY or MM/YY
+    for m in re.finditer(r"\b(0?[1-9]|1[0-2])\s*[/\-.]\s*(\d{2,4})\b", cleaned):
+        add(m.start(), m.end(), _make_date(int(m.group(2)), int(m.group(1))))
+
+    matches.sort(key=lambda item: item[0])
+    return [(s, d) for s, _, d in matches]
+
+
+def parse_expiry_date(lines: list[str]) -> date | None:
+    """Extract an expiry / best-before / use-by date from OCR text lines."""
+    # First check individual lines (and pairs of adjacent lines) with an explicit expiry cue.
+    for i, line in enumerate(lines):
+        if _EXP_CUE_RE.search(line):
+            window = line + (" " + lines[i + 1] if i + 1 < len(lines) else "")
+            cue = _EXP_CUE_RE.search(window)
+            after_cue = window[cue.end():]
+            dates = _extract_dates(after_cue)
+            if dates:
+                return dates[0][1]
+
+    # Check relative "best before N months/days/years" combined with an MFD/PKD date.
+    joined = " ".join(lines)
+    rel = re.search(r"best\s*before\s*(\d+)\s*(day|days|month|months|year|years)", joined, re.I)
+    if rel:
+        qty = int(rel.group(1))
+        unit = rel.group(2).lower()
+        for line in lines:
+            if _MFD_CUE_RE.search(line):
+                mfd_dates = _extract_dates(line)
+                if mfd_dates:
+                    base = mfd_dates[0][1]
+                    if unit.startswith("year"):
+                        return _make_date(base.year + qty, base.month, min(base.day, calendar.monthrange(base.year + qty, base.month)[1]))
+                    if unit.startswith("month"):
+                        total_m = (base.month - 1) + qty
+                        yr = base.year + total_m // 12
+                        mo = total_m % 12 + 1
+                        return _make_date(yr, mo, min(base.day, calendar.monthrange(yr, mo)[1]))
+                    from datetime import timedelta
+                    return base + timedelta(days=qty)
+
+    # Fallback: if there are dates on non-MFD lines, return the latest plausible date.
+    candidates = []
+    for line in lines:
+        if _MFD_CUE_RE.search(line) and not _EXP_CUE_RE.search(line):
+            continue
+        for _, d in _extract_dates(line):
+            candidates.append(d)
+    return max(candidates) if candidates else None

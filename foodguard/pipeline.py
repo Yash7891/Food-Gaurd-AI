@@ -327,9 +327,14 @@ def _packaged(images, scenes, category, product_name, barcode, expiry_date, repo
                 nutrients[key] = label_parser.NutrientValue(key, value, "Open Food Facts record", -1,
                                                             source="Open Food Facts")
 
-    # ---- FSSAI compliance + optional expiry -----------------------------------
+    # ---- FSSAI compliance + scanned expiry -----------------------------------
     compliance = evaluate_compliance(nutrients, category, thresholds)
+    if expiry_date is None:
+        expiry_date = label_parser.parse_expiry_date(text_lines)
     expiry = check_expiry(expiry_date)
+    if not expiry["expiry_date"]:
+        report.warn("Expiry / best-before date could not be read from the photo. "
+                    "Upload a clear photo showing the expiry date.")
     report.data["hexagons"] = compliance["hexagons"]
 
     first = ocr[0]
@@ -355,7 +360,8 @@ def _packaged(images, scenes, category, product_name, barcode, expiry_date, repo
                                               ingredients, layout_basis)
     report.stage("Pipeline B - OCR + FSSAI engine", "PASS",
                  f"{len(nutrients)} nutrients parsed"
-                 + (f"; expiry {expiry['status'].lower()}." if expiry["expiry_date"] else "; no expiry date entered."))
+                 + (f"; expiry {expiry['expiry_date']} ({expiry['status'].lower()})."
+                    if expiry["expiry_date"] else "; expiry date not found in image."))
 
     return _packaged_verdict(report, compliance, expiry, category)
 
@@ -385,6 +391,9 @@ def _packaged_verdict(report, compliance, expiry, category) -> dict:
     if unverified:
         return report.finish("CAUTION", f"We couldn't read the {_and_list(unverified)} on the label. A clearer "
                                         f"photo of the nutrition table would let us finish the check.", details)
+    if expiry["status"] == "NOT_PROVIDED":
+        return report.finish("CAUTION", "We couldn't read the expiry / best-before date from the photo. "
+                                        "Upload a clear photo showing the expiry date to finish the check.", details)
     in_date = "It is in date. " if expiry["status"] == "VALID" else ""
     if category == "packaged_exempt":
         return report.finish("SAFE", f"{in_date}This is a single-ingredient food, so the FSSAI warning limits "
