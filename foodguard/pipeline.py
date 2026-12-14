@@ -265,6 +265,15 @@ def _packaged(images, scenes, category, product_name, barcode, expiry_date, repo
     hfss_keys = {"added_sugar_g", "total_sugar_g", "saturated_fat_g", "total_fat_g", "sodium_g"}
     found_hfss = hfss_keys & set(nutrients)
 
+    if expiry_date is None:
+        expiry_date = label_parser.parse_expiry_date(text_lines)
+    expiry = check_expiry(expiry_date)
+    if not expiry["expiry_date"]:
+        report.warn("Expiry / best-before date could not be read from the photo. "
+                    "Upload a clear photo showing the expiry date.")
+    elif expiry["status"] == "EXPIRED":
+        report.warn(f"This pack expired on {expiry['expiry_date']}.")
+
     # ---- Stage 2b: text checks - is there a readable label / nutrition panel? -
     if total_boxes < guard["min_text_boxes_packaged"]:
         report.stage("Stage 2 - Category validation", "FAIL",
@@ -329,12 +338,6 @@ def _packaged(images, scenes, category, product_name, barcode, expiry_date, repo
 
     # ---- FSSAI compliance + scanned expiry -----------------------------------
     compliance = evaluate_compliance(nutrients, category, thresholds)
-    if expiry_date is None:
-        expiry_date = label_parser.parse_expiry_date(text_lines)
-    expiry = check_expiry(expiry_date)
-    if not expiry["expiry_date"]:
-        report.warn("Expiry / best-before date could not be read from the photo. "
-                    "Upload a clear photo showing the expiry date.")
     report.data["hexagons"] = compliance["hexagons"]
 
     first = ocr[0]
